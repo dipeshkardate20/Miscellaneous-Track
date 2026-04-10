@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 type RiskLevel = "SAFE" | "SUSPICIOUS" | "MALICIOUS";
 type ThreatType =
@@ -263,16 +263,55 @@ function badgeClass(risk: RiskLevel) {
   return "badge badge-safe";
 }
 
+function threatTypeLabel(result: ScanResult) {
+  if (result.risk === "MALICIOUS") {
+    return "Phishing";
+  }
+
+  if (result.risk === "SUSPICIOUS") {
+    return "Suspicious";
+  }
+
+  return "Safe";
+}
+
+function analyzePanelClass(result: ScanResult | null) {
+  if (!result) {
+    return "hero-panel analyze-panel";
+  }
+
+  if (result.risk === "SAFE") {
+    return "hero-panel analyze-panel analyze-panel-safe";
+  }
+
+  if (result.risk === "SUSPICIOUS") {
+    return "hero-panel analyze-panel analyze-panel-suspicious";
+  }
+
+  return "hero-panel analyze-panel analyze-panel-malicious";
+}
+
 export default function Home() {
+  const [theme, setTheme] = useState<"bright" | "dark">("bright");
   const [input, setInput] = useState("");
   const [results, setResults] = useState<ScanResult[]>(starterResults);
   const [selected, setSelected] = useState<ScanResult>(starterResults[0]);
+  const [latestAnalysis, setLatestAnalysis] = useState<ScanResult | null>(null);
   const [isLoading, setIsLoading] = useState(false);
   const [invalidEntries, setInvalidEntries] = useState<string[]>([]);
 
   const maliciousCount = results.filter((item) => item.risk === "MALICIOUS").length;
   const suspiciousCount = results.filter((item) => item.risk === "SUSPICIOUS").length;
   const safeCount = results.filter((item) => item.risk === "SAFE").length;
+  const canOpenLatestUrl = latestAnalysis?.risk === "SAFE";
+
+  useEffect(() => {
+    document.body.dataset.theme = theme;
+
+    return () => {
+      delete document.body.dataset.theme;
+    };
+  }, [theme]);
 
   const handleAnalyze = async () => {
     const entries = input
@@ -287,7 +326,7 @@ export default function Home() {
     setIsLoading(true);
     setInvalidEntries([]);
 
-    await new Promise((resolve) => setTimeout(resolve, 900));
+    await new Promise((resolve) => setTimeout(resolve, 1000));
 
     const analyzed = entries.map((item) => analyzeUrl(item));
     const valid = analyzed.filter((item): item is ScanResult => item !== null);
@@ -296,7 +335,7 @@ export default function Home() {
     if (valid.length > 0) {
       setResults((current) => [...valid, ...current].slice(0, 12));
       setSelected(valid[0]);
-      setInput("");
+      setLatestAnalysis(valid[0]);
     }
 
     setInvalidEntries(invalid);
@@ -305,51 +344,129 @@ export default function Home() {
 
   return (
     <main className="shell">
-      <section className="hero">
-        <div className="hero-copy">
+      <section className="top-header">
+        <div className="top-header-bar">
           <p className="eyebrow">AI-Powered URL Threat Analysis</p>
-          <h1>Link NeuroGuard</h1>
-          <p className="hero-text">
-            A frontend prototype for malicious link detection with batch scanning, explainable threat
-            scoring, history tracking, and analyst-style security insights.
-          </p>
-          <div className="hero-stats">
-            <div className="stat-card">
-              <span>Scans Logged</span>
-              <strong>{results.length}</strong>
-            </div>
-            <div className="stat-card">
-              <span>Threats Flagged</span>
-              <strong>{maliciousCount + suspiciousCount}</strong>
-            </div>
-            <div className="stat-card">
-              <span>Safe Links</span>
-              <strong>{safeCount}</strong>
-            </div>
+          <div className="top-header-actions">
+            <span className="panel-status">Heuristic Engine Active</span>
+            <button
+              type="button"
+              className="theme-toggle"
+              onClick={() => setTheme((current) => (current === "bright" ? "dark" : "bright"))}
+            >
+              {theme === "bright" ? "Dark Mode" : "Bright Mode"}
+            </button>
           </div>
         </div>
+        <h1>Link NeuroGuard</h1>
+        <p className="hero-text">
+          Frontend dashboard for malicious link detection with batch scanning, explainable scoring,
+          recent analysis history, and analyst-style security insights.
+        </p>
+      </section>
 
-        <div className="hero-panel">
+      <section className="analyze-section">
+        <div className={analyzePanelClass(latestAnalysis)}>
           <div className="panel-header">
-            <span className="panel-kicker">Real-Time Scan Console</span>
-            <span className="panel-status">Heuristic Engine Active</span>
+            <div>
+              <p className="panel-kicker">Analyze URL</p>
+              <h2>Run Threat Detection</h2>
+            </div>
+            <span className="live-indicator">Live Dashboard</span>
           </div>
-          <textarea
-            value={input}
-            onChange={(event) => setInput(event.target.value)}
-            placeholder={"Paste one or more URLs.\nExample:\npaypal-login-check.com\nhttps://bit.ly/freegift"}
-          />
-          <div className="panel-actions">
-            <button onClick={handleAnalyze} disabled={isLoading}>
-              {isLoading ? "Analyzing..." : "Analyze URLs"}
-            </button>
-            <p>Supports single URL scans and batch processing via comma or new line separation.</p>
-          </div>
+          {isLoading ? (
+            <div className="scan-loading">
+              <div className="loader-ring" aria-hidden="true" />
+              <p>Scanning URL and preparing threat result...</p>
+            </div>
+          ) : latestAnalysis ? (
+            <div className="scan-result-card">
+              <p className="scan-result-url">{latestAnalysis.url}</p>
+              <div className="scan-result-stack">
+                <div className="scan-result-row">
+                  <span>Status</span>
+                  <strong className={latestAnalysis.risk === "MALICIOUS" ? "risk-danger" : latestAnalysis.risk === "SUSPICIOUS" ? "risk-warn" : "risk-safe"}>
+                    {latestAnalysis.risk === "SAFE"
+                      ? "Safe URL"
+                      : latestAnalysis.risk === "SUSPICIOUS"
+                        ? "Suspicious URL"
+                        : "Malicious URL"}
+                  </strong>
+                </div>
+                <div className="scan-result-row">
+                  <span>Threat Type</span>
+                  <strong>{threatTypeLabel(latestAnalysis)}</strong>
+                </div>
+                <div className="scan-result-row">
+                  <span>Score</span>
+                  <strong>{latestAnalysis.score}/100</strong>
+                </div>
+                <div className="scan-result-row">
+                  <span>Scanned At</span>
+                  <strong>{latestAnalysis.scannedAt}</strong>
+                </div>
+              </div>
+              <div className="scan-result-actions">
+                <button
+                  type="button"
+                  className={canOpenLatestUrl ? "open-link-button" : "open-link-button blocked"}
+                  disabled={!canOpenLatestUrl}
+                  onClick={() => {
+                    if (canOpenLatestUrl) {
+                      window.open(latestAnalysis.url, "_blank", "noopener,noreferrer");
+                    }
+                  }}
+                >
+                  {canOpenLatestUrl ? "Open Safe URL" : "Open Blocked"}
+                </button>
+                <button
+                  type="button"
+                  className="secondary-action"
+                  onClick={() => {
+                    setLatestAnalysis(null);
+                    setInput("");
+                    setInvalidEntries([]);
+                  }}
+                >
+                  Analyze Another URL
+                </button>
+              </div>
+            </div>
+          ) : (
+            <>
+              <textarea
+                value={input}
+                onChange={(event) => setInput(event.target.value)}
+                placeholder={"Paste one or more URLs.\nExample:\npaypal-login-check.com\nhttps://bit.ly/freegift"}
+              />
+              <div className="panel-actions">
+                <button onClick={handleAnalyze} disabled={isLoading}>
+                  {isLoading ? "Analyzing..." : "Analyze URLs"}
+                </button>
+                <p>Supports single URL scans and batch processing via comma or new line separation.</p>
+              </div>
+            </>
+          )}
           {invalidEntries.length > 0 ? (
             <div className="validation-box">
               <strong>Skipped invalid entries:</strong> {invalidEntries.join(", ")}
             </div>
           ) : null}
+        </div>
+      </section>
+
+      <section className="hero-stats">
+        <div className="stat-card">
+          <span>Scans Logged</span>
+          <strong>{results.length}</strong>
+        </div>
+        <div className="stat-card">
+          <span>Threats Flagged</span>
+          <strong>{maliciousCount + suspiciousCount}</strong>
+        </div>
+        <div className="stat-card">
+          <span>Safe Links</span>
+          <strong>{safeCount}</strong>
         </div>
       </section>
 
